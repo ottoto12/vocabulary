@@ -2330,19 +2330,32 @@
     }
 
     function copyTextToClipboard(text) {
-      try {
-        const textarea = document.createElement("textarea");
-        textarea.value = text;
-        textarea.setAttribute("readonly", "");
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textarea);
-        showToast("클립보드에 복사되었습니다.");
-      } catch (err) {
-        showToast("복사에 실패했습니다.");
+      const fallbackCopy = () => {
+        try {
+          const textarea = document.createElement("textarea");
+          textarea.value = text;
+          textarea.setAttribute("readonly", "");
+          textarea.style.position = "fixed";
+          textarea.style.top = "0";
+          textarea.style.left = "0";
+          textarea.style.opacity = "0";
+          document.body.appendChild(textarea);
+          textarea.focus();
+          textarea.select();
+          const ok = document.execCommand("copy");
+          document.body.removeChild(textarea);
+          showToast(ok ? "클립보드에 복사되었습니다." : "복사에 실패했습니다.");
+        } catch (err) {
+          showToast("복사에 실패했습니다.");
+        }
+      };
+
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text)
+          .then(() => showToast("클립보드에 복사되었습니다."))
+          .catch(() => fallbackCopy());
+      } else {
+        fallbackCopy();
       }
     }
 
@@ -2426,7 +2439,7 @@
     async function lookupExternalKoreanDictionary(word) {
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 3200);
+        const timer = setTimeout(() => controller.abort(), 1800);
         const url = `https://ko.wiktionary.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&titles=${encodeURIComponent(word)}&format=json&origin=*`;
         const res = await fetch(url, { signal: controller.signal });
         clearTimeout(timer);
@@ -3041,6 +3054,7 @@
 
       const customQuestions = selectedWords.map((item) => {
         const stem = item.word.replace(/다$/, "");
+        const safeStem = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         let questionText = "";
 
         if (level === "1단계") {
@@ -3048,12 +3062,12 @@
         } else if (level === "2단계") {
           questionText =
             stem.length > 0 && item.example.includes(stem)
-              ? `다음 문장의 빈칸에 들어갈 어휘로 가장 적절한 것은?\n\n“${item.example.replace(new RegExp(stem + "[가-힣]*"), "(      )")}”`
+              ? `다음 문장의 빈칸에 들어갈 어휘로 가장 적절한 것은?\n\n“${item.example.replace(new RegExp(safeStem + "[가-힣]*"), "(      )")}”`
               : `다음 설명에 해당하는 어휘로 가장 적절한 것은?\n\n“${item.meaning}”`;
         } else {
           questionText =
             stem.length > 0 && item.example.includes(stem)
-              ? `[고난도 문맥 추론] 다음 글의 흐름상 빈칸에 가장 정밀하게 어울리는 어휘는?\n\n“${item.example.replace(new RegExp(stem + "[가-힣]*"), "(      )")}”`
+              ? `[고난도 문맥 추론] 다음 글의 흐름상 빈칸에 가장 정밀하게 어울리는 어휘는?\n\n“${item.example.replace(new RegExp(safeStem + "[가-힣]*"), "(      )")}”`
               : `[고난도 개념 판별] 다음 정의에 정확히 부합하는 어휘는?\n\n“${item.meaning}”`;
         }
 
@@ -3542,6 +3556,7 @@
             ? "pos-pill active px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#2F4858] text-[#FCFBF9] border border-[#2F4858] whitespace-nowrap cursor-pointer transition-colors"
             : "pos-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-[#F6F5F2] text-[#57534E] border border-[#E5E2DA] hover:bg-[#ECE9E1] whitespace-nowrap cursor-pointer transition-colors";
         });
+        showToast(state.selectedPos === "ALL" ? "전체 품사 기준으로 설정되었습니다." : `‘${state.selectedPos}’ 품사 기준으로 설정되었습니다.`);
       });
 
       // 검색 폼 제출
